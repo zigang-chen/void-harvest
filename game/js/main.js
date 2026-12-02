@@ -129,11 +129,12 @@ function stageDemoScene(kind) {
   if (kind === 'wave') world.player.aegis = 0;
   world.waveState = 'fighting';
   const kinds = kind === 'wave'
-    ? ['brute', 'dart', 'dart', 'splitter', 'dart', 'brute', 'dart', 'splitter', 'dart', 'shardling', 'dart']
-    : ['dart', 'splitter', 'dart', 'dart', 'splitter', 'dart', 'shardling', 'dart', 'dart', 'splitter'];
+    ? ['brute', 'dart', 'dart', 'splitter', 'dart', 'brute', 'dart', 'splitter', 'dart', 'shardling', 'dart', 'splitter', 'dart', 'brute', 'shardling']
+    : ['dart', 'splitter', 'dart', 'dart', 'splitter', 'dart', 'shardling', 'dart', 'dart', 'splitter', 'dart', 'brute', 'shardling', 'dart'];
   kinds.forEach((enemyKind, i) => {
     const angle = (i / kinds.length) * Math.PI * 2;
-    const radius = 200 + (i % 3) * 110;
+    // Two rings plus a few near the corners so the frame fills edge to edge.
+    const radius = i % 4 === 3 ? 480 : 190 + (i % 3) * 110;
     world.enemies.push({
       id: 2000 + i,
       kind: enemyKind,
@@ -151,10 +152,10 @@ function stageDemoScene(kind) {
       hitFlash: 0,
     });
   });
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 10; i++) {
     world.cores.push({
-      x: 300 + i * 110,
-      y: 250 + ((i * 53) % 220),
+      x: 180 + i * 105,
+      y: 170 + ((i * 97) % 380),
       vx: 0,
       vy: 0,
       life: 6,

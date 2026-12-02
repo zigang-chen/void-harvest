@@ -53,12 +53,14 @@ export class World {
     this.floaters = [];
     this.demo = false;
     this.stars = [];
-    for (let i = 0; i < 130; i++) {
+    const starTints = ['#cdd7ff', '#cdd7ff', '#cdd7ff', '#ffd9ec', '#c9fff0', '#ffe9a8'];
+    for (let i = 0; i < 170; i++) {
       this.stars.push({
         x: this.rng() * c.width,
         y: this.rng() * c.height,
-        size: range(this.rng, 0.6, 2.2),
+        size: range(this.rng, 0.6, 2.8),
         twinkle: range(this.rng, 0, Math.PI * 2),
+        tint: starTints[(this.rng() * starTints.length) | 0],
       });
     }
   }

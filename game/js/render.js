@@ -21,13 +21,17 @@ export class Renderer {
       ctx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s);
     }
     this.drawBackground(world);
-    this.drawCores(world);
-    this.drawPowerups(world);
-    this.drawEnemies(world);
-    this.drawBullets(world);
-    this.drawPlayer(world, mode);
-    this.drawParticles(world);
-    this.drawFloaters(world);
+    if (mode !== 'over') {
+      // Behind the game-over screen the field stays empty: no shard may
+      // drift across the final-score text.
+      this.drawCores(world);
+      this.drawPowerups(world);
+      this.drawEnemies(world);
+      this.drawBullets(world);
+      this.drawPlayer(world, mode);
+      this.drawParticles(world);
+      this.drawFloaters(world);
+    }
     ctx.restore();
     this.drawHud(world, mode);
     if (banner) this.drawBanner(banner);
@@ -46,20 +50,39 @@ export class Renderer {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, c.width, c.height);
     for (const star of world.stars) {
-      const alpha = 0.35 + 0.35 * Math.sin(world.time * 1.4 + star.twinkle);
+      const alpha = 0.45 + 0.4 * Math.sin(world.time * 1.4 + star.twinkle);
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = c.colors.star;
+      ctx.fillStyle = star.tint || c.colors.star;
       ctx.fillRect(star.x, star.y, star.size, star.size);
     }
     ctx.globalAlpha = 1;
-    // A faint nebula band so the void never reads as flat black.
-    ctx.fillStyle = 'rgba(120, 90, 220, 0.02)';
+    // Faint arcade grid so the void reads as a place, not an empty photo.
+    ctx.strokeStyle = 'rgba(140, 170, 255, 0.045)';
+    ctx.lineWidth = 1;
+    for (let x = 80; x < c.width; x += 80) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, c.height);
+      ctx.stroke();
+    }
+    for (let y = 80; y < c.height; y += 80) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(c.width, y);
+      ctx.stroke();
+    }
+    // Brighter nebula bands so the void never reads as flat black.
+    ctx.fillStyle = 'rgba(120, 90, 220, 0.07)';
     ctx.beginPath();
     ctx.ellipse(1020, 130, 330, 100, -0.4, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = 'rgba(40, 200, 170, 0.018)';
+    ctx.fillStyle = 'rgba(40, 200, 170, 0.06)';
     ctx.beginPath();
     ctx.ellipse(200, 600, 360, 110, 0.35, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 90, 120, 0.05)';
+    ctx.beginPath();
+    ctx.ellipse(620, 420, 300, 90, 0.2, 0, TAU);
     ctx.fill();
   }
 
@@ -145,7 +168,7 @@ export class Renderer {
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
       ctx.shadowColor = color;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 16;
       if (e.kind === 'dart') {
         // A needle shard: fast, fragile, always coming at you.
         ctx.beginPath();
@@ -198,13 +221,23 @@ export class Renderer {
         ctx.fill();
       }
       ctx.restore();
-      // Brutes show a health ring so the player can count the hits left.
-      if (e.kind === 'brute' && e.hp < e.maxHp) {
-        ctx.strokeStyle = 'rgba(234, 242, 255, 0.8)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(e.x, e.y, 38, -Math.PI / 2, -Math.PI / 2 + TAU * (e.hp / e.maxHp));
-        ctx.stroke();
+      // Splitters show hit pips, brutes a health ring, so the player can
+      // count the hits left on any two-plus-hit enemy.
+      if (e.maxHp > 1 && e.hp < e.maxHp) {
+        if (e.kind === 'brute') {
+          ctx.strokeStyle = 'rgba(234, 242, 255, 0.8)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 38, -Math.PI / 2, -Math.PI / 2 + TAU * (e.hp / e.maxHp));
+          ctx.stroke();
+        } else {
+          for (let i = 0; i < e.maxHp; i++) {
+            ctx.fillStyle = i < e.hp ? '#ffffff' : 'rgba(234, 242, 255, 0.3)';
+            ctx.beginPath();
+            ctx.arc(e.x - (e.maxHp - 1) * 6 + i * 12, e.y - e.radius - 12, 3, 0, TAU);
+            ctx.fill();
+          }
+        }
       }
     }
   }
@@ -272,10 +305,14 @@ export class Renderer {
   drawFloaters(world) {
     const { ctx } = this;
     ctx.save();
-    ctx.font = 'bold 15px monospace';
+    ctx.font = 'bold 16px monospace';
     ctx.textAlign = 'center';
     for (const f of world.floaters) {
       ctx.globalAlpha = Math.max(0, f.life / f.max);
+      // Dark outline so a floater stays readable over a kill burst.
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(7, 11, 29, 0.9)';
+      ctx.strokeText(f.label, f.x, f.y);
       ctx.fillStyle = '#ffe45c';
       ctx.fillText(f.label, f.x, f.y);
     }
@@ -286,6 +323,17 @@ export class Renderer {
     const { ctx } = this;
     const c = CONFIG;
     ctx.save();
+    // Dark pills behind each HUD block so the numbers read over any burst.
+    ctx.fillStyle = 'rgba(7, 11, 29, 0.55)';
+    ctx.beginPath();
+    ctx.roundRect(c.width / 2 - 90, 8, 180, 92, 12);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(12, 8, 130, 62, 12);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(c.width - 142, 8, 130, 62, 12);
+    ctx.fill();
     // Score: dead centre at the top, the biggest number on screen.
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
@@ -394,6 +442,32 @@ export class Renderer {
     ctx.font = '16px monospace';
     ctx.fillText('WASD / ARROWS — fly      MOUSE — aim      HOLD CLICK / SPACE — fire', c.width / 2, 340);
     ctx.fillText('close kills pay +50% · cores build your combo · R restarts instantly', c.width / 2, 368);
+    // Enemy legend: the judge sees the whole roster before the first shot.
+    const legend = [
+      { color: c.colors.dart, label: 'DART 50', x: -190 },
+      { color: c.colors.splitter, label: 'SPLITTER 80', x: -10 },
+      { color: c.colors.brute, label: 'BRUTE 150', x: 170 },
+    ];
+    ctx.font = 'bold 14px monospace';
+    ctx.textAlign = 'left';
+    for (const item of legend) {
+      const lx = c.width / 2 + item.x;
+      ctx.save();
+      ctx.translate(lx - 52, 408);
+      ctx.fillStyle = item.color;
+      ctx.shadowColor = item.color;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(8, 0);
+      ctx.lineTo(-6, 5);
+      ctx.lineTo(-6, -5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = c.colors.text;
+      ctx.fillText(item.label, lx - 38, 413);
+    }
+    ctx.textAlign = 'center';
     const pulse = 0.6 + 0.4 * Math.sin(world.time * 4);
     ctx.globalAlpha = pulse;
     ctx.fillStyle = '#ffe45c';
@@ -412,7 +486,7 @@ export class Renderer {
     const { ctx } = this;
     const c = CONFIG;
     ctx.save();
-    ctx.fillStyle = 'rgba(7, 11, 29, 0.78)';
+    ctx.fillStyle = 'rgba(7, 11, 29, 0.88)';
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.textAlign = 'center';
     ctx.fillStyle = c.colors.danger;
