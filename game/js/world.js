@@ -30,6 +30,7 @@ export class World {
     this.bestCombo = 1;
     this.shake = 0;
     this.flash = 0;
+    this.bossWave = false; // v3: true while the current wave is a boss wave
     this.lastDeathCause = '';
     this.player = {
       x: c.width / 2,
@@ -44,6 +45,7 @@ export class World {
       aegis: 0,
       magnetTimer: 0,
       thrust: 0,
+      trailTimer: 0, // v3: engine trail drip
     };
     this.bullets = [];
     this.enemies = [];
@@ -53,12 +55,12 @@ export class World {
     this.floaters = [];
     this.demo = false;
     this.stars = [];
-    const starTints = ['#cdd7ff', '#cdd7ff', '#cdd7ff', '#ffd9ec', '#c9fff0', '#ffe9a8'];
-    for (let i = 0; i < 170; i++) {
+    const starTints = ['#cdd7ff', '#cdd7ff', '#cdd7ff', '#ffd9ec', '#c9fff0', '#ffe9a8', '#ffb3c8', '#b3e5ff'];
+    for (let i = 0; i < 300; i++) {
       this.stars.push({
         x: this.rng() * c.width,
         y: this.rng() * c.height,
-        size: range(this.rng, 0.6, 2.8),
+        size: range(this.rng, 0.6, 3.2),
         twinkle: range(this.rng, 0, Math.PI * 2),
         tint: starTints[(this.rng() * starTints.length) | 0],
       });
@@ -68,10 +70,22 @@ export class World {
   startWave() {
     this.wave += 1;
     this.waveState = 'spawning';
-    const budget = CONFIG.waves.baseBudget + CONFIG.waves.perWave * (this.wave - 1);
-    this.spawnQueue = this.buildWave(budget);
+    // v3: every 5th wave is a boss wave — one VOID MAW plus a light escort.
+    this.bossWave = this.wave % CONFIG.waves.bossEvery === 0;
+    if (this.bossWave) {
+      this.spawnQueue = ['boss', 'dart', 'dart', 'splitter', 'dart'];
+      this.flash = 0.5;
+    } else {
+      const budget = CONFIG.waves.baseBudget + CONFIG.waves.perWave * (this.wave - 1);
+      this.spawnQueue = this.buildWave(budget);
+    }
     this.spawnTimer = 0.4;
     this.waveTimer = 0;
+  }
+
+  // v3: the live boss, if any — the HUD draws its health bar from this.
+  get boss() {
+    return this.enemies.find((e) => e.kind === 'boss');
   }
 
   buildWave(budget) {
@@ -100,6 +114,27 @@ export class World {
   spawnEnemy(kind) {
     const c = CONFIG;
     const spec = c.enemy[kind];
+    // v3: the boss always enters from the top centre, impossible to miss.
+    if (kind === 'boss') {
+      this.enemies.push({
+        id: nextId++,
+        kind,
+        x: c.width / 2,
+        y: -80,
+        vx: 0,
+        vy: 0,
+        angle: Math.PI / 2,
+        radius: spec.radius,
+        hp: spec.hp,
+        maxHp: spec.hp,
+        speed: spec.speed,
+        turn: spec.turn,
+        wobble: 0,
+        hitFlash: 0,
+        spawnTimer: 3.0, // first shardlings 3s after arrival
+      });
+      return;
+    }
     const edge = Math.floor(this.rng() * 4);
     let x;
     let y;
@@ -121,6 +156,26 @@ export class World {
       speed: spec.speed * range(this.rng, 0.85, 1.15),
       turn: spec.turn,
       wobble: range(this.rng, 0, Math.PI * 2),
+      hitFlash: 0,
+    });
+  }
+
+  spawnShardling(x, y) {
+    const c = CONFIG;
+    this.enemies.push({
+      id: nextId++,
+      kind: 'shardling',
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      angle: this.rng() * Math.PI * 2,
+      radius: c.enemy.shardling.radius,
+      hp: 1,
+      maxHp: 1,
+      speed: c.enemy.shardling.speed,
+      turn: c.enemy.shardling.turn,
+      wobble: this.rng() * Math.PI * 2,
       hitFlash: 0,
     });
   }
@@ -161,6 +216,22 @@ export class World {
     p.y = clamp(p.y + p.vy * dt, 24, c.height - 24);
     p.angle = angleTo(p.x, p.y, aimX, aimY);
     p.thrust = Math.min(1, speed / c.player.maxSpeed);
+    // v3: engine trail — a fading ember drips off the tail while moving.
+    p.trailTimer -= dt;
+    if (p.thrust > 0.15 && p.trailTimer <= 0 && this.particles.length < CONFIG.particles.max) {
+      p.trailTimer = 0.03;
+      const back = p.angle + Math.PI;
+      this.particles.push({
+        x: p.x + Math.cos(back) * 16,
+        y: p.y + Math.sin(back) * 16,
+        vx: Math.cos(back) * 60 + (this.rng() - 0.5) * 30,
+        vy: Math.sin(back) * 60 + (this.rng() - 0.5) * 30,
+        life: 0.35,
+        max: 0.35,
+        size: 3,
+        color: p.thrust > 0.6 ? '#ffb43c' : '#1de9b6',
+      });
+    }
     if (p.invulnerable > 0) p.invulnerable -= dt;
     if (p.spreadTimer > 0) p.spreadTimer -= dt;
     if (p.magnetTimer > 0) p.magnetTimer -= dt;
@@ -229,8 +300,26 @@ export class World {
       e.x += e.vx * dt;
       e.y += e.vy * dt;
       if (e.hitFlash > 0) e.hitFlash -= dt;
+      // v3: the boss sheds shardlings while it lives, so the fight never
+      // goes quiet while you chew through its 30 hull.
+      if (e.kind === 'boss') {
+        e.spawnTimer -= dt;
+        if (e.spawnTimer <= 0 && this.enemies.length < CONFIG.waves.maxAlive) {
+          for (let i = 0; i < CONFIG.boss.spawnBatch; i++) {
+            this.spawnShardling(e.x + (i === 0 ? -50 : 50), e.y + 30);
+          }
+          this.burst(e.x, e.y + 30, CONFIG.colors.shardling, 8);
+          e.spawnTimer = CONFIG.boss.spawnInterval;
+        }
+      }
       // A shard that drifts off the far edge wraps back in from a new edge.
-      if (e.x < -70 || e.x > CONFIG.width + 70 || e.y < -70 || e.y > CONFIG.height + 70) {
+      // The boss is too big to wrap: it bounces off the walls instead.
+      if (e.kind === 'boss') {
+        if (e.x < 80) e.x = 80;
+        if (e.x > CONFIG.width - 80) e.x = CONFIG.width - 80;
+        if (e.y < 80) e.y = 80;
+        if (e.y > CONFIG.height - 80) e.y = CONFIG.height - 80;
+      } else if (e.x < -70 || e.x > CONFIG.width + 70 || e.y < -70 || e.y > CONFIG.height + 70) {
         const edge = Math.floor(this.rng() * 4);
         if (edge === 0) { e.x = this.rng() * CONFIG.width; e.y = -50; }
         else if (edge === 1) { e.x = CONFIG.width + 50; e.y = this.rng() * CONFIG.height; }
@@ -239,7 +328,8 @@ export class World {
       }
       if (p.invulnerable <= 0 && distance(e.x, e.y, p.x, p.y) < e.radius + CONFIG.player.radius - 2) {
         this.hurtPlayer(e.kind, e.x, e.y);
-        this.killEnemy(e, false);
+        // v3: ramming the boss hurts you, never it — only bullets dent it.
+        if (e.kind !== 'boss') this.killEnemy(e, false);
       }
     }
     // Shards never stack on one point: overlapping pairs push apart, so the
@@ -291,6 +381,21 @@ export class World {
     const close = distance(e.x, e.y, this.player.x, this.player.y) < c.points.riskRange;
     let points = c.points[e.kind] * this.combo;
     if (close) points = Math.round(points * (1 + c.points.riskBonus));
+    if (e.kind === 'boss') {
+      // v3: the boss dies loud — huge burst, screen flash, a guaranteed
+      // power-up and three cores, plus a headline floater.
+      this.addScore(points, e.x, e.y, `BOSS DOWN! +${points}`);
+      this.burst(e.x, e.y, c.colors.boss, 46);
+      this.burst(e.x, e.y, c.colors.bossCore, 26);
+      this.burst(e.x, e.y, '#ffffff', 12);
+      this.shake = 1.0;
+      this.flash = 0.6;
+      this.dropCore(e.x - 30, e.y);
+      this.dropCore(e.x + 30, e.y);
+      this.dropCore(e.x, e.y + 24);
+      this.dropPowerup(e.x, e.y - 20);
+      return;
+    }
     this.addScore(points, e.x, e.y, `+${points}${close ? ' RISKY!' : ''}`);
     this.burst(e.x, e.y, c.colors[e.kind], e.kind === 'brute' ? 26 : 12);
     this.shake = Math.min(0.7, this.shake + (e.kind === 'brute' ? 0.45 : 0.18));
@@ -421,7 +526,7 @@ export class World {
     this.setCombo(1);
     this.flash = 0.7;
     this.shake = 0.9;
-    this.lastDeathCause = kind === 'brute' ? 'crushed by a brute shard' : kind === 'splitter' ? 'shattered by a splitter' : 'rammed by a dart shard';
+    this.lastDeathCause = kind === 'brute' ? 'crushed by a brute shard' : kind === 'splitter' ? 'shattered by a splitter' : kind === 'boss' ? 'devoured by the VOID MAW' : 'rammed by a dart shard';
     this.burst(p.x, p.y, '#ff5d73', 30);
     // Knock the ship away from the impact so the next hit is the player's fault.
     const a = angleTo(x, y, p.x, p.y);

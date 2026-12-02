@@ -18,6 +18,8 @@ wave sends more — and meaner — shards your way.
   resets it. Close-range kills pay +50%.
 - **S** / **A** / **M** power-ups drop from kills: spread shot, a one-hit
   aegis shield, and a core magnet.
+- **Boss waves (v3):** every 5th wave brings the VOID MAW — 30 hull, spawns
+  shardlings, worth 500 points. Only bullets hurt it.
 - Three hull. Lose them all and the run ends on a game-over screen with
   your final score, wave, kills, cores and best combo. **R** restarts
   instantly.

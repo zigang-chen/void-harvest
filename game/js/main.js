@@ -1,5 +1,5 @@
 // main.js — the game loop and the state machine: title, playing, paused and
-// game over. It also stages the demo scenes (?demo=title|play|wave|over)
+// game over. It also stages the demo scenes (?demo=title|play|wave|boss|over)
 // that the screenshots are taken from, so every shot is reproducible.
 
 import { CONFIG } from './config.js';
@@ -115,6 +115,75 @@ function stageDemoScene(kind) {
     mode = 'over';
     return;
   }
+  if (kind === 'boss') {
+    // v3: the climax shot — wave 5, the VOID MAW mid-fight, already hurt.
+    world.demo = true;
+    world.wave = 5;
+    world.bossWave = true;
+    world.score = 24100;
+    world.kills = 63;
+    world.coresCollected = 47;
+    world.combo = 4;
+    world.comboSteps = world.combo * CONFIG.combo.coreSteps;
+    world.comboTimer = 3.2;
+    world.bestCombo = 4;
+    world.player.hull = 2;
+    world.player.x = CONFIG.width / 2;
+    world.player.y = CONFIG.height - 150;
+    world.waveState = 'fighting';
+    world.enemies.push({
+      id: 3000,
+      kind: 'boss',
+      x: CONFIG.width / 2,
+      y: 250,
+      vx: 0,
+      vy: 0,
+      angle: Math.PI / 2,
+      radius: CONFIG.enemy.boss.radius,
+      hp: 17,
+      maxHp: CONFIG.enemy.boss.hp,
+      speed: CONFIG.enemy.boss.speed,
+      turn: CONFIG.enemy.boss.turn,
+      wobble: 0,
+      hitFlash: 0,
+      spawnTimer: 2.0,
+    });
+    const escorts = ['dart', 'shardling', 'dart', 'splitter', 'dart', 'shardling', 'dart'];
+    escorts.forEach((enemyKind, i) => {
+      const angle = (i / escorts.length) * Math.PI * 2 + 0.4;
+      world.enemies.push({
+        id: 3001 + i,
+        kind: enemyKind,
+        x: CONFIG.width / 2 + Math.cos(angle) * 300,
+        y: 300 + Math.sin(angle) * 150,
+        vx: 0,
+        vy: 0,
+        angle: angle + Math.PI,
+        radius: CONFIG.enemy[enemyKind].radius,
+        hp: CONFIG.enemy[enemyKind].hp,
+        maxHp: CONFIG.enemy[enemyKind].hp,
+        speed: CONFIG.enemy[enemyKind].speed,
+        turn: CONFIG.enemy[enemyKind].turn,
+        wobble: i,
+        hitFlash: 0,
+      });
+    });
+    for (let i = 0; i < 8; i++) {
+      world.cores.push({
+        x: 220 + i * 110,
+        y: 480 + ((i * 89) % 160),
+        vx: 0,
+        vy: 0,
+        life: 6,
+        phase: i,
+      });
+    }
+    world.burst(640, 250, '#ff2e63', 18);
+    world.burst(420, 380, '#ffb020', 10);
+    mode = 'playing';
+    lastWave = world.wave;
+    return;
+  }
   // 'play' and 'wave': a live mid-fight scene with the autopilot flying.
   world.demo = true;
   world.wave = kind === 'wave' ? 7 : 3;
@@ -194,7 +263,7 @@ function autopilot(dt) {
 }
 
 function tick(dt) {
-  if (demo === 'play' || demo === 'wave') {
+  if (demo === 'play' || demo === 'wave' || demo === 'boss') {
     const auto = autopilot(dt);
     const alive = world.update(dt, auto.move, auto.aimX, auto.aimY, auto.firing, sounds);
     if (!alive) world.player.hull = demo === 'wave' ? 1 : 3;
@@ -227,7 +296,8 @@ function tick(dt) {
     }
     if (world.wave > lastWave) {
       lastWave = world.wave;
-      showBanner(`WAVE ${world.wave}`, 1.6);
+      // v3: boss waves get their own banner.
+      showBanner(world.bossWave ? `BOSS WAVE ${world.wave}` : `WAVE ${world.wave}`, 1.6);
     }
     const move = input.axis();
     const alive = world.update(dt, move, input.mouseX, input.mouseY, input.firing, sounds);
@@ -268,9 +338,15 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-if (demo === 'title' || demo === 'play' || demo === 'wave' || demo === 'over') {
+if (demo === 'title' || demo === 'play' || demo === 'wave' || demo === 'boss' || demo === 'over') {
   stageDemoScene(demo);
 } else {
   seedAmbientShards(6);
 }
+// Test hook for headless checks: read-only state, no gameplay effect.
+window.__vh = {
+  mode: () => mode,
+  world: () => world,
+  start: () => startGame(),
+};
 requestAnimationFrame(frame);

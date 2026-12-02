@@ -44,20 +44,42 @@ export class Renderer {
   drawBackground(world) {
     const { ctx } = this;
     const c = CONFIG;
-    const g = ctx.createRadialGradient(c.width / 2, c.height / 2, 80, c.width / 2, c.height / 2, 760);
-    g.addColorStop(0, '#0d1330');
+    // v3: a brighter violet-blue heart so the neon reads on first glance.
+    const g = ctx.createRadialGradient(c.width / 2, c.height / 2, 60, c.width / 2, c.height / 2, 780);
+    g.addColorStop(0, '#171f4d');
+    g.addColorStop(0.55, '#0b1030');
     g.addColorStop(1, c.colors.background);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, c.width, c.height);
+    // v3: five nebula clouds, brighter and covering more of the frame.
+    const nebulae = [
+      { x: 1020, y: 130, rx: 340, ry: 110, rot: -0.4, color: 'rgba(150, 100, 255, 0.13)' },
+      { x: 200, y: 600, rx: 370, ry: 120, rot: 0.35, color: 'rgba(40, 220, 190, 0.11)' },
+      { x: 620, y: 420, rx: 310, ry: 95, rot: 0.2, color: 'rgba(255, 90, 130, 0.10)' },
+      { x: 180, y: 120, rx: 260, ry: 90, rot: 0.5, color: 'rgba(255, 180, 60, 0.08)' },
+      { x: 1080, y: 600, rx: 300, ry: 100, rot: -0.25, color: 'rgba(80, 160, 255, 0.10)' },
+    ];
+    for (const n of nebulae) {
+      ctx.fillStyle = n.color;
+      ctx.beginPath();
+      ctx.ellipse(n.x, n.y, n.rx, n.ry, n.rot, 0, TAU);
+      ctx.fill();
+    }
     for (const star of world.stars) {
-      const alpha = 0.45 + 0.4 * Math.sin(world.time * 1.4 + star.twinkle);
+      const alpha = 0.45 + 0.45 * Math.sin(world.time * 1.4 + star.twinkle);
       ctx.globalAlpha = alpha;
       ctx.fillStyle = star.tint || c.colors.star;
       ctx.fillRect(star.x, star.y, star.size, star.size);
+      // v3: the biggest stars get a cross sparkle so the field glitters.
+      if (star.size >= 2.6) {
+        ctx.globalAlpha = alpha * 0.7;
+        ctx.fillRect(star.x - 3, star.y + star.size / 2 - 0.5, star.size + 6, 1);
+        ctx.fillRect(star.x + star.size / 2 - 0.5, star.y - 3, 1, star.size + 6);
+      }
     }
     ctx.globalAlpha = 1;
     // Faint arcade grid so the void reads as a place, not an empty photo.
-    ctx.strokeStyle = 'rgba(140, 170, 255, 0.045)';
+    ctx.strokeStyle = 'rgba(140, 170, 255, 0.075)';
     ctx.lineWidth = 1;
     for (let x = 80; x < c.width; x += 80) {
       ctx.beginPath();
@@ -71,19 +93,6 @@ export class Renderer {
       ctx.lineTo(c.width, y);
       ctx.stroke();
     }
-    // Brighter nebula bands so the void never reads as flat black.
-    ctx.fillStyle = 'rgba(120, 90, 220, 0.07)';
-    ctx.beginPath();
-    ctx.ellipse(1020, 130, 330, 100, -0.4, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(40, 200, 170, 0.06)';
-    ctx.beginPath();
-    ctx.ellipse(200, 600, 360, 110, 0.35, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255, 90, 120, 0.05)';
-    ctx.beginPath();
-    ctx.ellipse(620, 420, 300, 90, 0.2, 0, TAU);
-    ctx.fill();
   }
 
   drawPlayer(world, mode) {
@@ -163,67 +172,24 @@ export class Renderer {
       ctx.save();
       ctx.translate(e.x, e.y);
       ctx.rotate(e.angle);
-      const color = CONFIG.colors[e.kind];
-      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : color;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 16;
-      if (e.kind === 'dart') {
-        // A needle shard: fast, fragile, always coming at you.
-        ctx.beginPath();
-        ctx.moveTo(16, 0);
-        ctx.lineTo(-10, 8);
-        ctx.lineTo(-4, 0);
-        ctx.lineTo(-10, -8);
-        ctx.closePath();
-        ctx.fill();
-      } else if (e.kind === 'splitter') {
-        // A cracked diamond that breaks into two shardlings.
-        ctx.beginPath();
-        ctx.moveTo(18, 0);
-        ctx.lineTo(0, 13);
-        ctx.lineTo(-18, 0);
-        ctx.lineTo(0, -13);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-        ctx.beginPath();
-        ctx.moveTo(0, -13);
-        ctx.lineTo(0, 13);
-        ctx.stroke();
-      } else if (e.kind === 'shardling') {
-        ctx.beginPath();
-        ctx.moveTo(11, 0);
-        ctx.lineTo(-8, 7);
-        ctx.lineTo(-8, -7);
-        ctx.closePath();
-        ctx.fill();
-      } else {
-        // Brute: a slow hexagonal boulder with an armoured core.
-        ctx.beginPath();
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * TAU;
-          const px = Math.cos(a) * 30;
-          const py = Math.sin(a) * 30;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#241a4d';
-        ctx.beginPath();
-        ctx.arc(0, 0, 11, 0, TAU);
-        ctx.fill();
-        ctx.fillStyle = '#e9e4ff';
-        ctx.beginPath();
-        ctx.arc(0, 0, 5, 0, TAU);
-        ctx.fill();
-      }
+      this.drawEnemyIcon(ctx, e.kind, world.time, 1, e.hitFlash);
       ctx.restore();
-      // Splitters show hit pips, brutes a health ring, so the player can
-      // count the hits left on any two-plus-hit enemy.
-      if (e.maxHp > 1 && e.hp < e.maxHp) {
+      // v3: the boss wears a thick gold health ring so its 30 hull is
+      // readable at a glance, even mid-burst.
+      if (e.kind === 'boss') {
+        ctx.strokeStyle = 'rgba(255, 209, 102, 0.9)';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, 80, -Math.PI / 2, -Math.PI / 2 + TAU * (e.hp / e.maxHp));
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 46, 99, 0.35)';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, 80, -Math.PI / 2 + TAU * (e.hp / e.maxHp), -Math.PI / 2 + TAU);
+        ctx.stroke();
+      } else if (e.maxHp > 1 && e.hp < e.maxHp) {
+        // Splitters show hit pips, brutes a health ring, so the player can
+        // count the hits left on any two-plus-hit enemy.
         if (e.kind === 'brute') {
           ctx.strokeStyle = 'rgba(234, 242, 255, 0.8)';
           ctx.lineWidth = 3;
@@ -240,6 +206,156 @@ export class Renderer {
         }
       }
     }
+  }
+
+  // v3: one shared icon painter — the game and the title-screen bestiary
+  // cards draw the same shapes, so the roster reads identically in both.
+  // Drawn centred on the origin, nose pointing +x, at the given scale.
+  drawEnemyIcon(ctx, kind, time, scale = 1, hitFlash = 0) {
+    ctx.save();
+    ctx.scale(scale, scale);
+    const color = CONFIG.colors[kind];
+    ctx.fillStyle = hitFlash > 0 ? '#ffffff' : color;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 16;
+    if (kind === 'dart') {
+      // v3: a hot-red needle with a white-hot tip and a pale outline —
+      // the fastest thing on screen, and it looks it.
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.lineTo(-10, 8);
+      ctx.lineTo(-4, 0);
+      ctx.lineTo(-10, -8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.lineTo(7, 3.5);
+      ctx.lineTo(7, -3.5);
+      ctx.closePath();
+      ctx.fill();
+    } else if (kind === 'splitter') {
+      // v3: a fat amber diamond with a bold white crack down the middle —
+      // nothing else on screen is amber, so it reads instantly.
+      ctx.beginPath();
+      ctx.moveTo(18, 0);
+      ctx.lineTo(0, 13);
+      ctx.lineTo(-18, 0);
+      ctx.lineTo(0, -13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -13);
+      ctx.lineTo(0, 13);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#fff3d6';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, TAU);
+      ctx.fill();
+    } else if (kind === 'shardling') {
+      // v3: a small orange spark with a white heart — the splitter's kid.
+      ctx.beginPath();
+      ctx.moveTo(11, 0);
+      ctx.lineTo(-8, 7);
+      ctx.lineTo(-8, -7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.5, 0, TAU);
+      ctx.fill();
+    } else if (kind === 'boss') {
+      // v3: the VOID MAW — a twelve-spiked crimson sun with a gold heart
+      // and a slowly turning dashed orbit ring.
+      ctx.beginPath();
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * TAU;
+        const r = i % 2 === 0 ? 62 : 44;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#4d0a1e';
+      ctx.beginPath();
+      ctx.arc(0, 0, 30, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = CONFIG.colors.bossCore;
+      ctx.shadowColor = CONFIG.colors.bossCore;
+      ctx.shadowBlur = 22;
+      ctx.beginPath();
+      ctx.arc(0, 0, 17, 0, TAU);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, TAU);
+      ctx.fill();
+      ctx.save();
+      ctx.rotate(time * 0.6);
+      ctx.strokeStyle = 'rgba(255, 209, 102, 0.75)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([16, 12]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 74, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // Brute: a slow hexagonal boulder with armour spikes and a core.
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU;
+        const px = Math.cos(a) * 30;
+        const py = Math.sin(a) * 30;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      // v3: armour spikes on every vertex — the brute looks heavy now.
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = hitFlash > 0 ? '#ffffff' : color;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU;
+        const bx = Math.cos(a) * 30;
+        const by = Math.sin(a) * 30;
+        const tx = Math.cos(a) * 40;
+        const ty = Math.sin(a) * 40;
+        const px = Math.cos(a + 0.22) * 26;
+        const py = Math.sin(a + 0.22) * 26;
+        const qx = Math.cos(a - 0.22) * 26;
+        const qy = Math.sin(a - 0.22) * 26;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(px, py);
+        ctx.lineTo(qx, qy);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = '#241a4d';
+      ctx.beginPath();
+      ctx.arc(0, 0, 11, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#e9e4ff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   drawCores(world) {
@@ -353,6 +469,39 @@ export class Renderer {
       ctx.fillStyle = '#ffe45c';
       ctx.fillRect(c.width / 2 - 50, 92, 100 * (world.comboTimer / c.combo.windowSeconds), 4);
     }
+    // v3: boss health bar — wide, gold-framed, right under the score.
+    const boss = world.boss;
+    if (boss) {
+      const bw = 420;
+      const bx = c.width / 2 - bw / 2;
+      const by = 122; // clear of the combo meter (bar ends y=96)
+      ctx.textAlign = 'center';
+      ctx.fillStyle = CONFIG.colors.boss;
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText('— VOID MAW —', c.width / 2, by - 6);
+      ctx.fillStyle = 'rgba(7, 11, 29, 0.7)';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, 14, 7);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 209, 102, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, 14, 7);
+      ctx.stroke();
+      const frac = Math.max(0, boss.hp / boss.maxHp);
+      const grad = ctx.createLinearGradient(bx, 0, bx + bw, 0);
+      grad.addColorStop(0, '#ff2e63');
+      grad.addColorStop(1, '#ff7a3c');
+      ctx.fillStyle = grad;
+      if (frac > 0) {
+        ctx.beginPath();
+        ctx.roundRect(bx + 2, by + 2, (bw - 4) * frac, 10, 5);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText(`${boss.hp} / ${boss.maxHp}`, c.width / 2, by + 11);
+    }
     // Hull: ship icons in the top-left corner.
     ctx.textAlign = 'left';
     ctx.fillStyle = c.colors.dim;
@@ -426,58 +575,126 @@ export class Renderer {
     const { ctx } = this;
     const c = CONFIG;
     ctx.save();
-    ctx.fillStyle = 'rgba(7, 11, 29, 0.72)';
+    // v3: lighter veil so the drifting shards behind still read as a cover.
+    ctx.fillStyle = 'rgba(5, 8, 26, 0.62)';
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.textAlign = 'center';
-    ctx.fillStyle = c.colors.player;
-    ctx.shadowColor = c.colors.playerGlow;
-    ctx.shadowBlur = 24;
-    ctx.font = 'bold 84px monospace';
-    ctx.fillText('VOID HARVEST', c.width / 2, 240);
+    // Eyebrow.
+    ctx.fillStyle = '#ffd166';
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText('— ★ A NEON SALVAGE ARCADE ★ —', c.width / 2, 104);
+    // v3: gradient title, cyan to sky to pink, with a hard neon glow.
+    const grad = ctx.createLinearGradient(280, 0, 1000, 0);
+    grad.addColorStop(0, '#5cf2c8');
+    grad.addColorStop(0.5, '#7dd7ff');
+    grad.addColorStop(1, '#ff9de2');
+    ctx.fillStyle = grad;
+    ctx.shadowColor = '#1de9b6';
+    ctx.shadowBlur = 30;
+    ctx.font = 'bold 96px monospace';
+    ctx.fillText('VOID HARVEST', c.width / 2, 202);
     ctx.shadowBlur = 0;
+    // Tagline in a pill.
+    ctx.fillStyle = 'rgba(7, 11, 29, 0.65)';
+    ctx.beginPath();
+    ctx.roundRect(c.width / 2 - 330, 222, 660, 34, 17);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(92, 242, 200, 0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(c.width / 2 - 330, 222, 660, 34, 17);
+    ctx.stroke();
     ctx.fillStyle = c.colors.text;
-    ctx.font = 'bold 20px monospace';
-    ctx.fillText('shoot the shards · harvest the cores · do not get rammed', c.width / 2, 286);
-    ctx.fillStyle = c.colors.dim;
-    ctx.font = '16px monospace';
-    ctx.fillText('WASD / ARROWS — fly      MOUSE — aim      HOLD CLICK / SPACE — fire', c.width / 2, 340);
-    ctx.fillText('close kills pay +50% · cores build your combo · R restarts instantly', c.width / 2, 368);
-    // Enemy legend: the judge sees the whole roster before the first shot.
-    const legend = [
-      { color: c.colors.dart, label: 'DART 50', x: -190 },
-      { color: c.colors.splitter, label: 'SPLITTER 80', x: -10 },
-      { color: c.colors.brute, label: 'BRUTE 150', x: 170 },
+    ctx.font = 'bold 17px monospace';
+    ctx.fillText('shoot the shards  ·  harvest the cores  ·  do not get rammed', c.width / 2, 245);
+    // v3: bestiary cards — the whole roster on the cover, boss included.
+    const cards = [
+      { kind: 'dart', name: 'DART', points: '50', role: 'fast · chases you', scale: 2.0 },
+      { kind: 'splitter', name: 'SPLITTER', points: '80', role: 'splits in two', scale: 1.9 },
+      { kind: 'brute', name: 'BRUTE', points: '150', role: 'armoured · 4 hits', scale: 1.3 },
+      { kind: 'boss', name: 'VOID MAW', points: '500', role: 'boss · every 5 waves', scale: 0.55, boss: true },
     ];
-    ctx.font = 'bold 14px monospace';
-    ctx.textAlign = 'left';
-    for (const item of legend) {
-      const lx = c.width / 2 + item.x;
-      ctx.save();
-      ctx.translate(lx - 52, 408);
-      ctx.fillStyle = item.color;
-      ctx.shadowColor = item.color;
-      ctx.shadowBlur = 10;
+    const cw = 280;
+    const ch = 148;
+    const gap = 20;
+    const x0 = c.width / 2 - (cards.length * cw + (cards.length - 1) * gap) / 2;
+    const y0 = 282;
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i];
+      const x = x0 + i * (cw + gap);
+      ctx.fillStyle = card.boss ? 'rgba(60, 8, 24, 0.78)' : 'rgba(10, 16, 40, 0.78)';
       ctx.beginPath();
-      ctx.moveTo(8, 0);
-      ctx.lineTo(-6, 5);
-      ctx.lineTo(-6, -5);
-      ctx.closePath();
+      ctx.roundRect(x, y0, cw, ch, 14);
       ctx.fill();
+      ctx.strokeStyle = card.boss ? 'rgba(255, 46, 99, 0.9)' : 'rgba(143, 163, 200, 0.45)';
+      ctx.lineWidth = card.boss ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.roundRect(x, y0, cw, ch, 14);
+      ctx.stroke();
+      // Icon, tilted for motion.
+      ctx.save();
+      ctx.translate(x + cw / 2, y0 + 52);
+      ctx.rotate(-0.5);
+      this.drawEnemyIcon(ctx, card.kind, world.time, card.scale, 0);
       ctx.restore();
       ctx.fillStyle = c.colors.text;
-      ctx.fillText(item.label, lx - 38, 413);
+      ctx.font = 'bold 17px monospace';
+      ctx.fillText(card.name, x + cw / 2, y0 + 102);
+      ctx.fillStyle = '#ffe45c';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillText(`${card.points} PTS`, x + cw / 2, y0 + 124);
+      ctx.fillStyle = c.colors.dim;
+      ctx.font = '13px monospace';
+      ctx.fillText(card.role, x + cw / 2, y0 + 142);
+      if (card.boss) {
+        // v3: BOSS ribbon straddling the card's top edge, clear of the icon.
+        ctx.fillStyle = '#ff2e63';
+        ctx.beginPath();
+        ctx.roundRect(x + cw / 2 - 52, y0 - 11, 104, 22, 11);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('★ BOSS ★', x + cw / 2, y0 + 4);
+      }
     }
-    ctx.textAlign = 'center';
-    const pulse = 0.6 + 0.4 * Math.sin(world.time * 4);
-    ctx.globalAlpha = pulse;
+    // Controls and scoring, two clean lines.
+    ctx.fillStyle = c.colors.text;
+    ctx.font = '16px monospace';
+    ctx.fillText('WASD / ARROWS — fly      MOUSE — aim      HOLD CLICK / SPACE — fire', c.width / 2, 472);
+    ctx.fillStyle = c.colors.dim;
+    ctx.fillText('close kills pay +50%  ·  cores build your combo up to x5  ·  S / A / M power-ups', c.width / 2, 500);
+    // v3: a real launch button — gold frame, pulsing glow, centred.
+    const pulse = 0.55 + 0.45 * Math.sin(world.time * 4);
+    const bw = 420;
+    const bh = 58;
+    const bx = c.width / 2 - bw / 2;
+    const by = 532;
+    ctx.save();
+    ctx.shadowColor = `rgba(255, 228, 92, ${pulse.toFixed(3)})`;
+    ctx.shadowBlur = 26;
+    ctx.fillStyle = 'rgba(255, 228, 92, 0.14)';
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 12);
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = '#ffe45c';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 12);
+    ctx.stroke();
+    ctx.globalAlpha = 0.6 + 0.4 * pulse;
     ctx.fillStyle = '#ffe45c';
-    ctx.font = 'bold 22px monospace';
-    ctx.fillText('CLICK OR PRESS ENTER TO LAUNCH', c.width / 2, 448);
+    ctx.font = 'bold 24px monospace';
+    ctx.fillText('▶  LAUNCH', c.width / 2, by + 38);
     ctx.globalAlpha = 1;
     if (best > 0) {
       ctx.fillStyle = c.colors.dim;
       ctx.font = 'bold 15px monospace';
-      ctx.fillText(`BEST SALVAGE ${String(best).padStart(6, '0')}`, c.width / 2, 492);
+      ctx.fillText(`BEST SALVAGE ${String(best).padStart(6, '0')}`, c.width / 2, 632);
+    } else {
+      ctx.fillStyle = c.colors.dim;
+      ctx.font = 'bold 15px monospace';
+      ctx.fillText('CLICK OR PRESS ENTER TO LAUNCH', c.width / 2, 632);
     }
     ctx.restore();
   }
